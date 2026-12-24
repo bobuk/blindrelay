@@ -1,5 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "noEmit": false, "declaration": true, "sourceMap": true, "rootDir": "src", "outDir": "../dist", "types": [] },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/shell.ts", "src/service-worker.ts"]
 }

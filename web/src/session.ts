@@ -6,7 +6,8 @@ import type { Transport } from './handshake.js';
 
 const CHUNK = 65_535 - 16 - 1;
 const EMPTY = new Uint8Array(0);
-const MAX = 16 * 1024 * 1024;
+/** The largest message: the whole JSON text, with the envelope and any base64 in it. */
+export const MAX_MESSAGE = 16 * 1024 * 1024;
 
 export class Session {
   private partial: Uint8Array[] = [];
@@ -18,8 +19,10 @@ export class Session {
     return this.t.remote;
   }
 
+  /** Throws `relay.too_large` before it encrypts anything, so the session can go on. */
   seal(msg: unknown): Uint8Array[] {
     const body = new TextEncoder().encode(JSON.stringify(msg));
+    if (body.length > MAX_MESSAGE) throw new Error('relay.too_large');
     const out: Uint8Array[] = [];
     for (let at = 0; at === 0 || at < body.length; at += CHUNK) {
       const chunk = body.slice(at, at + CHUNK);
@@ -37,7 +40,7 @@ export class Session {
     if (plain.length === 0) throw new Error('empty chunk');
     this.partial.push(plain.slice(1));
     this.size += plain.length - 1;
-    if (this.size > MAX) throw new Error('message too large');
+    if (this.size > MAX_MESSAGE) throw new Error('relay.too_large');
     if (plain[0] === 1) return null;
     const whole = new Uint8Array(this.size);
     let at = 0;

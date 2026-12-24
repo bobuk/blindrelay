@@ -9,7 +9,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::{Command, Pending};
 use crate::envelope::{ApiEvent, ApiResponse, DaemonMsg, DeviceMsg};
-use crate::session::Session;
+use crate::session::{GROUP, PAUSE, Session};
 use crate::socket::Client as Ws;
 use crate::{Error, Result};
 
@@ -105,7 +105,10 @@ async fn closed(events: &Option<mpsc::Sender<ApiEvent>>) {
 }
 
 pub(super) async fn send(ws: &mut Ws, session: &mut Session, msg: &DeviceMsg) -> Result<()> {
-    for wire in session.seal(msg)? {
+    for (i, wire) in session.seal(msg)?.into_iter().enumerate() {
+        if i > 0 && i % GROUP == 0 {
+            tokio::time::sleep(PAUSE).await;
+        }
         ws.send(Message::Binary(wire.into())).await?;
     }
     Ok(())

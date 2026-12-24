@@ -31,6 +31,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --workspace --all-features --no-fail-fast
       - run: cargo build --locked -p blindrelay --example echo --features server
+      - run: cargo test --locked -p blindrelay --test compatibility --features server
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -40,6 +41,21 @@ jobs:
         run: npm test
         env:
           BLINDRELAY_ECHO: target/debug/examples/echo
+
+  # The program's pages in a real browser. Nothing is skipped here: what is missing is a failure.
+  bridge:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium-headless-shell
+      - run: npm run test:bridge
 
   lint:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository

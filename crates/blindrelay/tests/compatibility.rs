@@ -261,3 +261,75 @@ async fn v2_device_with_v2_daemon_resumes_without_old_frames() {
     assert_eq!(seq(&mut second).await, 5);
     assert_eq!(w.relay.channels(w.daemon.id()), 1);
 }
+
+#[cfg(feature = "bridge")]
+mod bridge {
+    use super::*;
+    use blindrelay::HTTP_PATH;
+    use blindrelay::bridge::http::{Request, Response};
+    use blindrelay::bridge::{Bridge, HttpHandler};
+    use blindrelay::daemon::{self, DaemonConfig};
+    use blindrelay::devices::{DeviceInfo, MemoryDevices};
+    use futures_util::future::BoxFuture;
+    use std::sync::Arc;
+
+    struct Hello;
+
+    impl HttpHandler for Hello {
+        fn request(
+            &self,
+            _: DeviceInfo,
+            _: Request<Vec<u8>>,
+        ) -> BoxFuture<'static, Response<Vec<u8>>> {
+            Box::pin(async { Response::new(b"hello".to_vec()) })
+        }
+    }
+
+    fn get() -> Value {
+        json!({"method": "GET", "path": "/", "headers": [], "body": ""})
+    }
+
+    #[tokio::test]
+    async fn a_strict_v1_device_opens_pages_calls_and_follows_events() {
+        let (relay, _) = server::spawn_local(Limits::default()).await.unwrap();
+        let (keys, api) = (KeyPair::generate(), TestApi::new());
+        let daemon = daemon::spawn(DaemonConfig {
+            relay: relay.clone(),
+            prefix: PREFIX.into(),
+            name: "test".into(),
+            keys,
+            handler: Arc::new(Bridge::with_api(Arc::new(Hello), api.clone())),
+            devices: Arc::new(MemoryDevices::new()),
+        });
+        daemon.connected(WAIT).await.unwrap();
+        let code = daemon.offer(None).code;
+        let mut d = DevicePeer::pair(&code, &KeyPair::generate(), 1).await;
+        assert_eq!(d.next().await.unwrap().unwrap()["t"], "welcome");
+        let mut ask = async |msg: Value| {
+            d.send(&msg).await;
+            d.next().await.unwrap().expect("only v1 messages")
+        };
+        let request = |id: u64, path: &str| json!({"t": "request", "id": id, "method": "POST", "path": path, "body": get()});
+        let page = ask(request(1, HTTP_PATH)).await;
+        assert_eq!(
+            page,
+            json!({"t": "response", "id": 1, "status": 200,
+                "body": {"status": 200, "headers": [], "body": "aGVsbG8="}})
+        );
+        assert_eq!(ask(request(2, "/.blindrelay/ping")).await["status"], 204);
+        assert_eq!(ask(request(3, "/x")).await["body"]["path"], "/x");
+        api.emit(json!("a"));
+        assert_eq!(ask(json!({"t": "subscribe", "after": 0})).await["seq"], 1);
+    }
+
+    #[tokio::test]
+    async fn a_daemon_with_no_bridge_gets_an_ordinary_call() {
+        let (peer, s, _) = current_with(1, Limits::default()).await;
+        let r = s.request("POST", HTTP_PATH, Some(get())).await.unwrap();
+        assert_eq!(r.body, json!(HTTP_PATH));
+        let sent =
+            json!({"t": "request", "id": 1, "method": "POST", "path": HTTP_PATH, "body": get()});
+        assert_eq!(peer.commands(), vec![vec![hello(2), sent]]);
+        assert_eq!(peer.closed(), 0);
+    }
+}

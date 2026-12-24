@@ -9,6 +9,8 @@ repository.workspace = true
 readme = "../../README.md"
 
 [features]
+# Ordinary HTTP pages of the program, opened through the relay with no port.
+bridge = ["dep:http"]
 # The relay itself: a program that only talks through a relay does not need it.
 server = ["dep:axum", "dep:governor"]
 # Web Push from the daemon.
@@ -22,6 +24,7 @@ getrandom.workspace = true
 governor = { workspace = true, optional = true }
 hex.workspace = true
 hmac.workspace = true
+http = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
@@ -35,11 +38,22 @@ web-push-native = { workspace = true, optional = true }
 x25519-dalek.workspace = true
 
 [dev-dependencies]
+# The tests run against a real relay, whatever features they are asked for with.
+blindrelay = { path = ".", features = ["server"] }
 tokio = { workspace = true, features = ["io-std", "io-util", "rt-multi-thread", "test-util"] }
+tracing-subscriber.workspace = true
 
 [[example]]
 name = "echo"
 required-features = ["server"]
+
+[[example]]
+name = "bridge"
+required-features = ["bridge", "server"]
+
+[[test]]
+name = "bridge"
+required-features = ["bridge", "server"]
 
 [[test]]
 name = "compatibility"

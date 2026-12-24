@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' ws: wss:; worker-src 'self'; frame-src 'self'; img-src data:; form-action 'none'; base-uri 'none'">
+<title></title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/.blindrelay/shell/style.css">
+</head>
+<body>
+<header>
+  <nav id="computers"></nav>
+  <button id="add" type="button" data-text="add"></button>
+  <p id="status" role="status"></p>
+</header>
+<div id="notice" role="alert" hidden><p></p><button type="button" data-text="dismiss"></button></div>
+<main>
+  <section id="panel" hidden>
+    <p id="reason" hidden></p>
+    <form id="pair" autocomplete="off">
+      <h1 data-text="pairTitle"></h1>
+      <p data-text="pairHelp"></p>
+      <!-- No names: even a form sent by mistake would carry nothing. -->
+      <label><span data-text="codeLabel"></span>
+        <textarea id="code" rows="4" required spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></label>
+      <label><span data-text="deviceLabel"></span><input id="device" maxlength="64" autocomplete="off"></label>
+      <p id="pair-error" role="alert" hidden></p>
+      <button id="submit" data-text="pair"></button>
+      <button id="cancel" type="button" data-text="cancel" hidden></button>
+      <button id="remove" type="button" data-text="remove" hidden></button>
+    </form>
+  </section>
+  <div id="frames"></div>
+</main>
+<script src="/.blindrelay/shell/shell.js"></script>
+</body>
+</html>

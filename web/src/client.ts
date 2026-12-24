@@ -49,6 +49,8 @@ export function connect(relay: string, daemon: Uint8Array, device: KeyPair): Pro
 /** How often a subscribed session checks its path, and how long the check may wait. */
 export const HEARTBEAT_MS = 15_000;
 export const CHECK_MS = 10_000;
+/** A check waits on while at least this much of a long message goes out. */
+const PROGRESS = 32_768;
 /** The library on the daemon's side answers it (`PING_PATH` in Rust); any reply is good. */
 const PING_PATH = '/.blindrelay/ping';
 
@@ -80,6 +82,8 @@ export class DeviceSession {
   onEnd: ((revoked: boolean) => void) | null = null;
   ended = false;
   revoked = false;
+  /** Why the daemon ended the session, when it said so. A refusal is not a revocation. */
+  refused: string | null = null;
 
   private constructor(
     private readonly sock: Socket,
@@ -119,7 +123,8 @@ export class DeviceSession {
 
   /**
    * Calls the daemon API. A call past `timeoutMs` fails alone with `relay.timeout`: the
-   * session and the stream go on, and its late reply is dropped.
+   * session and the stream go on, and its late reply is dropped. A call over 16 MiB fails with
+   * `relay.too_large` and is not sent.
    */
   request<T = unknown>(method: string, path: string, body?: unknown, timeoutMs = 60_000): Promise<ApiResponse<T>> {
     return this.call<T>(method, path, body, timeoutMs, false);
@@ -133,10 +138,16 @@ export class DeviceSession {
     const msg: DeviceMsg = { t: 'request', id, method, path, ...(body === undefined ? {} : { body }) };
     return new Promise((resolve, reject) => {
       const start = Date.now();
+      let flushed = this.sock.flushed;
       const late = () => {
         const left = this.lastWire + timeoutMs - Date.now();
         if (endOnTimeout && this.lastWire > start && left > 0) {
           timer = setTimeout(late, left);
+          return;
+        }
+        if (endOnTimeout && this.sock.flushed - flushed >= PROGRESS) {
+          flushed = this.sock.flushed;
+          timer = setTimeout(late, timeoutMs);
           return;
         }
         this.pending.delete(id);
@@ -149,7 +160,13 @@ export class DeviceSession {
         clearTimeout(timer);
         resolve(r as ApiResponse<T>);
       });
-      this.send(msg);
+      try {
+        this.send(msg);
+      } catch (e) {
+        this.pending.delete(id);
+        clearTimeout(timer);
+        reject(e);
+      }
     });
   }
 
@@ -160,6 +177,12 @@ export class DeviceSession {
   subscribe(after: number): void {
     if (this.ended) return;
     this.send({ t: 'subscribe', after });
+    this.keepAlive();
+  }
+
+  /** Checks the way to the daemon from time to time, and ends the session when it is broken. */
+  keepAlive(): void {
+    if (this.ended) return;
     if (this.heartbeat !== undefined) return;
     this.heartbeat = setInterval(this.check, HEARTBEAT_MS);
     globalThis.document?.addEventListener('visibilitychange', this.visibility);
@@ -189,7 +212,10 @@ export class DeviceSession {
     if (msg.t === 'response') this.pending.get(msg.id)?.({ status: msg.status, body: msg.body });
     else if (msg.t === 'event') this.onEvent?.({ seq: msg.seq, data: msg.data });
     else if (msg.t === 'revoked') this.end(true);
-    else if (msg.t === 'refused') this.sock.close();
+    else if (msg.t === 'refused') {
+      this.refused = msg.reason;
+      this.sock.close();
+    }
   }
 
   private end(revoked: boolean): void {

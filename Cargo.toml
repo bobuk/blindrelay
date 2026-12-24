@@ -20,6 +20,7 @@ getrandom = "0.4.3"
 governor = "0.10.4"
 hex = "0.4.3"
 hmac = "0.13.0"
+http = "1.4"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -35,3 +36,15 @@ tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 web-push-native = "0.5"
 x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
+
+# Without this the ciphers of a debug build are slower than a relay: a message of 16 MiB takes many
+# seconds, and a daemon that cannot keep up ends the channel.
+[profile.dev.package]
+base64 = { opt-level = 3 }
+blake2 = { opt-level = 3 }
+chacha20 = { opt-level = 3 }
+chacha20poly1305 = { opt-level = 3 }
+curve25519-dalek = { opt-level = 3 }
+poly1305 = { opt-level = 3 }
+serde_json = { opt-level = 3 }
+snow = { opt-level = 3 }
