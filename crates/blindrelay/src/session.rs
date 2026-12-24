@@ -6,10 +6,35 @@
 use serde::{Deserialize, Serialize};
 use snow::TransportState;
 
-use crate::{Error, Result};
+use crate::{Error, MAX_MESSAGE, Result};
 
 /// The largest plaintext of one Noise message (65535 minus the tag).
 const CHUNK: usize = 65_535 - 16 - 1;
+
+/// A device sends a long message in groups of this many chunks with a pause after each: the relay
+/// ends a channel over its message rate, and a daemon ends one whose queue is full.
+pub(crate) const GROUP: usize = 16;
+pub(crate) const PAUSE: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// Fails with [`Error::TooLarge`] when the JSON of a message is over [`MAX_MESSAGE`].
+pub(crate) fn check_size<T: Serialize>(msg: &T) -> Result<()> {
+    struct Count(usize);
+    impl std::io::Write for Count {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 += bytes.len();
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut count = Count(0);
+    serde_json::to_writer(&mut count, msg)?;
+    if count.0 > MAX_MESSAGE {
+        return Err(Error::TooLarge);
+    }
+    Ok(())
+}
 
 /// One side's encrypted session.
 pub struct Session {
@@ -32,9 +57,13 @@ impl Session {
             .and_then(crate::keys::to32)
     }
 
-    /// Encrypts a message into one or more wire messages.
+    /// Encrypts a message into one or more wire messages. A message over [`MAX_MESSAGE`] is
+    /// [`Error::TooLarge`]; nothing of it is encrypted, so the session can go on.
     pub fn seal<T: Serialize>(&mut self, msg: &T) -> Result<Vec<Vec<u8>>> {
         let body = serde_json::to_vec(msg)?;
+        if body.len() > MAX_MESSAGE {
+            return Err(Error::TooLarge);
+        }
         let chunks: Vec<&[u8]> = if body.is_empty() {
             vec![&[]]
         } else {
@@ -59,10 +88,10 @@ impl Session {
         let mut buf = vec![0u8; wire.len()];
         let n = self.transport.read_message(wire, &mut buf)?;
         let (&flag, chunk) = buf[..n].split_first().ok_or(Error::Frame("empty chunk"))?;
-        self.partial.extend_from_slice(chunk);
-        if self.partial.len() > 16 * 1024 * 1024 {
-            return Err(Error::Frame("message too large"));
+        if self.partial.len() + chunk.len() > MAX_MESSAGE {
+            return Err(Error::TooLarge);
         }
+        self.partial.extend_from_slice(chunk);
         if flag == 1 {
             return Ok(None);
         }
@@ -103,6 +132,23 @@ mod tests {
             got = b.open::<String>(w).unwrap();
         }
         assert_eq!(got.unwrap(), big);
+    }
+
+    #[test]
+    fn a_message_of_16_mib_passes_and_one_byte_more_does_not() {
+        let (mut a, mut b) = pair();
+        // The quotes of the JSON text count too.
+        let over = "x".repeat(MAX_MESSAGE - 1);
+        assert!(matches!(a.seal(&over), Err(Error::TooLarge)));
+        assert!(matches!(check_size(&over), Err(Error::TooLarge)));
+        let full = &over[1..];
+        check_size(&full).unwrap();
+        // The refused message took no nonce: the session goes on.
+        let mut got = None;
+        for w in a.seal(&full).unwrap() {
+            got = b.open::<String>(&w).unwrap();
+        }
+        assert_eq!(got.unwrap().len(), MAX_MESSAGE - 2);
     }
 
     #[test]

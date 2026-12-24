@@ -136,7 +136,15 @@ async fn serve(
         tokio::select! {
             wire = inbox.recv() => {
                 let Some(wire) = wire else { return Ok(()) };
-                let Some(msg) = session.open::<DeviceMsg>(&wire)? else { continue };
+                let msg = match session.open::<DeviceMsg>(&wire) {
+                    Ok(Some(msg)) => msg,
+                    Ok(None) => continue,
+                    Err(e @ Error::TooLarge) => {
+                        seal(&mut session, out, ch, &DaemonMsg::Refused { reason: e.to_string() }).await?;
+                        return Err(e);
+                    }
+                    Err(e) => return Err(e),
+                };
                 match msg {
                     DeviceMsg::Hello { api: theirs } => {
                         api = crate::common_api(theirs, crate::API_VERSION);
@@ -218,13 +226,32 @@ async fn next_event(
     }
 }
 
+/// Sends a message. A response over the limit goes out as a 413 with the reason, so its caller
+/// hears of it and the session goes on; any other message over the limit ends the session.
 async fn seal(
     session: &mut Session,
     out: &mpsc::Sender<RelayFrame>,
     ch: u32,
     msg: &DaemonMsg,
 ) -> Result<()> {
-    for wire in session.seal(msg)? {
+    let wires = match (session.seal(msg), msg) {
+        (Err(Error::TooLarge), DaemonMsg::Response { id, .. }) => {
+            session.seal(&DaemonMsg::Response {
+                id: *id,
+                status: 413,
+                body: serde_json::json!({ "rule": "relay.too_large" }),
+            })?
+        }
+        (Err(e @ Error::TooLarge), _) => {
+            let reason = e.to_string();
+            for wire in session.seal(&DaemonMsg::Refused { reason })? {
+                send(out, ch, wire).await?;
+            }
+            return Err(e);
+        }
+        (wires, _) => wires?,
+    };
+    for wire in wires {
         send(out, ch, wire).await?;
     }
     Ok(())

@@ -12,9 +12,11 @@
   },
   "scripts": {
     "build": "tsc -p web/tsconfig.build.json",
+    "build:bridge": "node web/scripts/build-bridge.mjs",
     "check": "tsc -p web/tsconfig.json --noEmit",
     "prepare": "npm run build",
-    "test": "vitest run --root web"
+    "test": "vitest run --root web",
+    "test:bridge": "node web/scripts/test-bridge.mjs"
   },
   "dependencies": {
     "@noble/ciphers": "^2.4.0",
@@ -23,6 +25,8 @@
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
+    "playwright-core": "1.64.1",
+    "rolldown": "^1.6.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }

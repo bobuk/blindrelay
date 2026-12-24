@@ -12,11 +12,14 @@
 //! - [`device`]: the device's side in Rust: [`device::pair`] and [`device::connect`]. The browser
 //!   has the npm package of this repository.
 //! - [`pairing`]: the pairing code (the text of the QR code).
+//! - `bridge` (feature `bridge`): ordinary HTTP pages of the program over the same calls.
 //! - `server` (feature `server`): the relay itself: routing, registration, limits.
 //! - `push` (feature `push`): Web Push sent by the daemon.
 //!
 //! `docs/protocol.md` has the bytes.
 
+#[cfg(feature = "bridge")]
+pub mod bridge;
 mod channel;
 pub mod daemon;
 pub mod device;
@@ -51,6 +54,9 @@ pub fn common_api(device: u32, daemon: u32) -> u32 {
 /// The largest frame the relay forwards (a Noise message is at most 65535).
 pub const MAX_FRAME: usize = 65_536;
 
+/// The largest message of a session: the whole JSON text, with the envelope and any base64 in it.
+pub const MAX_MESSAGE: usize = 16 * 1024 * 1024;
+
 /// An error of the relay protocol.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -71,6 +77,8 @@ pub enum Error {
     Refused(String),
     #[error("the connection closed")]
     Closed,
+    #[error("the message is larger than 16 MiB")]
+    TooLarge,
     #[error("timed out")]
     Timeout,
     #[cfg(feature = "push")]
@@ -100,6 +108,10 @@ pub(crate) fn now_secs() -> u64 {
 /// The path the library answers by itself, with no call to the [`daemon::Handler`]: a page asks
 /// it to learn whether the way to the daemon still works.
 pub const PING_PATH: &str = "/.blindrelay/ping";
+
+/// The path of a call that carries one HTTP request, see `docs/protocol.md`. The library does not
+/// answer it by itself: a program that wants it wraps its handler in `bridge::Bridge`.
+pub const HTTP_PATH: &str = "/.blindrelay/http";
 
 /// Random bytes from the OS.
 pub(crate) fn random<const N: usize>() -> [u8; N] {

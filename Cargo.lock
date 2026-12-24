@@ -328,11 +328,13 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "blindrelay",
  "futures-util",
  "getrandom 0.4.4",
  "governor",
  "hex",
  "hmac 0.13.0",
+ "http",
  "reqwest",
  "serde",
  "serde_json",
@@ -342,6 +344,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tracing",
+ "tracing-subscriber",
  "web-push-native",
  "x25519-dalek",
 ]

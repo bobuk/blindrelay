@@ -22,7 +22,7 @@ use crate::envelope::{ApiEvent, ApiResponse, DaemonMsg, DeviceMsg};
 use crate::keys::KeyPair;
 use crate::noise::{self, Hello1, Hello2};
 use crate::pairing::PairingCode;
-use crate::session::Session;
+use crate::session::{self, Session};
 use crate::socket::{self, CONNECT, Client as Ws, Keepalive};
 use crate::{Error, Result};
 
@@ -145,7 +145,8 @@ impl DeviceSession {
     /// Calls the daemon API, waiting at most `limit` (the time in the command
     /// queue counts). A call that timed out fails alone: its reply is dropped
     /// when it comes, and the session, other calls and the stream go on. A
-    /// timed out request may still have run on the daemon.
+    /// timed out request may still have run on the daemon. A call over
+    /// [`crate::MAX_MESSAGE`] is [`Error::TooLarge`] and is not sent.
     pub async fn request_with_timeout(
         &self,
         method: &str,
@@ -157,14 +158,15 @@ impl DeviceSession {
             return Err(Error::Closed);
         }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let (tx, rx) = oneshot::channel();
-        self.pending.lock().expect("pending").insert(id, tx);
         let msg = DeviceMsg::Request {
             id,
             method: method.into(),
             path: path.into(),
             body,
         };
+        session::check_size(&msg)?;
+        let (tx, rx) = oneshot::channel();
+        self.pending.lock().expect("pending").insert(id, tx);
         let call = async {
             self.commands
                 .send(Command::Request(msg))
