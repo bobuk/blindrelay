@@ -40,7 +40,7 @@ type goes to the connected devices.
 ## In a program
 
 ```toml
-blindrelay = { git = "https://github.com/bobuk/blindrelay" }
+blindrelay = "0.1"
 ```
 
 Implement `Handler` (calls and events) and `DeviceStore` (devices and offers, on disk), then:
@@ -105,7 +105,7 @@ devices, and `revoke <id>` to remove one: its pages close at once, and the shell
 ### In your program
 
 ```toml
-blindrelay = { git = "https://github.com/bobuk/blindrelay", features = ["bridge"] }
+blindrelay = { version = "0.1", features = ["bridge"] }
 ```
 
 ```rust

@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (2026-12-24)
 
-The first version, 0.1.0. The code comes from the relay of CM, made general:
+The first version. The code comes from the relay of CM, made general:
 
 - each product has its own prefix of the pairing code, and the code of another product is refused;
 - the kind of a device is any word, and a daemon learns which offer a device came with;
