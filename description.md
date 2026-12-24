@@ -1,0 +1,1 @@
+spruce: настройка blindrelay
