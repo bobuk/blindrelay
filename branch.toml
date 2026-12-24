@@ -3,9 +3,11 @@ name = "cm/relaybridge-01"
 author = "CM"
 created = "2026-12-24T05:03:02Z"
 base = "f7bbdacd4017f891a34762feaa99b994629daaef"
-status = "open"
-head = "f6657adfb03dfe545bb157a553709e2d76e3283b"
+status = "merged"
+head = "7c9a1bbc78caf09b6e977d97979588e5b80f1868"
 ready_head = "f6657adfb03dfe545bb157a553709e2d76e3283b"
+merged_as = "da31f950362af50fa19df0d0c76c68812260b087"
+merged_by = "CM <cm@localhost>"
 external_id = "relaybridge#01"
 
 [[revisions]]
